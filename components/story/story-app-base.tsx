@@ -58,7 +58,11 @@ import {
   editStoryMessage,
   type StoryMessage,
   type StorySession,
+  type StorySaveSlot,
   updateStorySession,
+  createStorySaveSlot,
+  loadStorySaveSlot,
+  deleteStorySaveSlot,
 } from "@/lib/story-storage";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { STORY_CSS_EXAMPLE } from "@/lib/css-examples";

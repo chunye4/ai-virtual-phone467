@@ -8,6 +8,13 @@ export type StoryUiPrefs = {
   theme?: string;
 };
 
+export type StorySaveSlot = {
+  id: string;
+  title: string;
+  createdAt: string;
+  messages: StoryMessage[];
+};
+
 export type StorySession = {
   id: string;
   characterId: string;
@@ -19,6 +26,7 @@ export type StorySession = {
   uiPrefs?: StoryUiPrefs;
   lastMessageId?: string;
   lastMessagePreview?: string;
+  saveSlots?: StorySaveSlot[];
 };
 
 export type StoryMessageRole = "user" | "assistant" | "system";
@@ -245,6 +253,43 @@ export function replaceStoryMessages(sessionId: string, messages: StoryMessage[]
   storyDb.messages.where("sessionId").equals(sessionId).delete()
     .then(() => storyDb.messages.bulkPut(messages))
     .catch(() => undefined);
+}
+
+/** 存档相关辅助方法 */
+export function createStorySaveSlot(sessionId: string, slotTitle: string): StorySaveSlot | null {
+  const session = _sessionsCache.find((s) => s.id === sessionId);
+  if (!session) return null;
+  const currentMessages = loadStoryMessages(sessionId);
+  const newSlot: StorySaveSlot = {
+    id: generateId("story_slot"),
+    title: slotTitle || `存档 ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`,
+    createdAt: new Date().toISOString(),
+    messages: JSON.parse(JSON.stringify(currentMessages)),
+  };
+  const updatedSlots = [newSlot, ...(session.saveSlots || [])];
+  updateStorySession(sessionId, { saveSlots: updatedSlots });
+  return newSlot;
+}
+
+export function loadStorySaveSlot(sessionId: string, slotId: string): boolean {
+  const session = _sessionsCache.find((s) => s.id === sessionId);
+  if (!session || !session.saveSlots) return false;
+  const slot = session.saveSlots.find((s) => s.id === slotId);
+  if (!slot) return false;
+
+  const restoredMessages = slot.messages.map((m) => ({
+    ...m,
+    sessionId,
+  }));
+  replaceStoryMessages(sessionId, restoredMessages);
+  return true;
+}
+
+export function deleteStorySaveSlot(sessionId: string, slotId: string): void {
+  const session = _sessionsCache.find((s) => s.id === sessionId);
+  if (!session || !session.saveSlots) return;
+  const nextSlots = session.saveSlots.filter((s) => s.id !== slotId);
+  updateStorySession(sessionId, { saveSlots: nextSlots });
 }
 
 function compactProjectionText(text: string, maxLen = 160): string {
