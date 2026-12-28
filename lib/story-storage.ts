@@ -247,6 +247,8 @@ export function replaceStoryMessages(sessionId: string, messages: StoryMessage[]
     .catch(() => undefined);
 }
 
+
+
 function compactProjectionText(text: string, maxLen = 160): string {
   const plain = text
     .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
