@@ -276,7 +276,7 @@ const StoryComposer = memo(function StoryComposer({
 
 export function StoryApp({ onClose }: StoryAppProps) {
   const [ready, setReady] = useState(false);
-  const [, setStorageVersion] = useState(0);
+  const [saveSlotVersion, setSaveSlotVersion] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activeCharacterId, setActiveCharacterId] = useState<string>("");
   const [activeSessionId, setActiveSessionId] = useState<string>("");
@@ -319,7 +319,10 @@ export function StoryApp({ onClose }: StoryAppProps) {
     [characters, activeCharacterId]
   );
   const sessions = loadStorySessions();
-  const currentSession = sessions.find((session) => session.id === activeSessionId) || null;
+  const currentSession = useMemo(
+    () => sessions.find((session) => session.id === activeSessionId) || null,
+    [sessions, activeSessionId, saveSlotVersion]
+  );
   const uiPrefs = currentSession?.uiPrefs || {};
   const isGenerating = Boolean(activeSessionId) && generatingSessionIds.has(activeSessionId);
 
@@ -1000,17 +1003,16 @@ export function StoryApp({ onClose }: StoryAppProps) {
           <div className="story-drawer-eyebrow">剧情存档与分支</div>
           <button
             className="story-tool-btn"
-            style={{ marginBottom: 10, background: "var(--c-story-accent, #b89870)", color: "#fff", border: "none" }}
+            style={{ marginBottom: 10, background: "#b89870", color: "#fff", border: "none" }}
             onClick={() => {
-              const defaultTitle = `分支节点 ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`;
-              const title = prompt("请输入此分支存档名称：", defaultTitle);
+              const title = prompt("请输入此分支存档名称：", `分支节点 ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`);
               if (title === null) return;
-              const created = createStorySaveSlot(activeSessionId, title.trim() || defaultTitle);
-              if (!created) {
-                alert("保存分支失败：当前会话未就绪");
+              const slot = createStorySaveSlot(activeSessionId, title.trim());
+              if (!slot) {
+                alert("未能找到当前会话");
                 return;
               }
-              setStorageVersion((v) => v + 1);
+              setSaveSlotVersion((v) => v + 1);
             }}
           >
             + 保存当前节点为新分支
