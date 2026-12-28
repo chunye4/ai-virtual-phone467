@@ -274,7 +274,6 @@ const StoryComposer = memo(function StoryComposer({
   );
 });
 
-// test branch sync trigger comment
 export function StoryApp({ onClose }: StoryAppProps) {
   const [ready, setReady] = useState(false);
   const [, setStorageVersion] = useState(0);
@@ -320,10 +319,7 @@ export function StoryApp({ onClose }: StoryAppProps) {
     [characters, activeCharacterId]
   );
   const sessions = loadStorySessions();
-  const currentSession = useMemo(
-    () => sessions.find((session) => session.id === activeSessionId) || null,
-    [sessions, activeSessionId]
-  );
+  const currentSession = sessions.find((session) => session.id === activeSessionId) || null;
   const uiPrefs = currentSession?.uiPrefs || {};
   const isGenerating = Boolean(activeSessionId) && generatingSessionIds.has(activeSessionId);
 
@@ -1006,9 +1002,14 @@ export function StoryApp({ onClose }: StoryAppProps) {
             className="story-tool-btn"
             style={{ marginBottom: 10, background: "var(--c-story-accent, #b89870)", color: "#fff", border: "none" }}
             onClick={() => {
-              const title = prompt("请输入此分支存档名称：", `分支节点 ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`);
+              const defaultTitle = `分支节点 ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`;
+              const title = prompt("请输入此分支存档名称：", defaultTitle);
               if (title === null) return;
-              createStorySaveSlot(activeSessionId, title.trim());
+              const created = createStorySaveSlot(activeSessionId, title.trim() || defaultTitle);
+              if (!created) {
+                alert("保存分支失败：当前会话未就绪");
+                return;
+              }
               setStorageVersion((v) => v + 1);
             }}
           >
