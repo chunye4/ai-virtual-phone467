@@ -8,6 +8,14 @@ export type StoryUiPrefs = {
   theme?: string;
 };
 
+export type StorySaveSlot = {
+  id: string;
+  sessionId: string;
+  title: string;
+  createdAt: string;
+  messages: StoryMessage[];
+};
+
 export type StorySession = {
   id: string;
   characterId: string;
@@ -19,6 +27,7 @@ export type StorySession = {
   uiPrefs?: StoryUiPrefs;
   lastMessageId?: string;
   lastMessagePreview?: string;
+  saveSlots?: StorySaveSlot[];
 };
 
 export type StoryMessageRole = "user" | "assistant" | "system";
@@ -44,12 +53,18 @@ export type StoryProjectionEntry = {
 class StoryDatabase extends Dexie {
   sessions!: Dexie.Table<StorySession, string>;
   messages!: Dexie.Table<StoryMessage, string>;
+  saveSlots!: Dexie.Table<StorySaveSlot, string>;
 
   constructor() {
     super("AiPhoneStoryDB");
     this.version(1).stores({
       sessions: "id, characterId, updatedAt",
       messages: "id, sessionId, createdAt",
+    });
+    this.version(2).stores({
+      sessions: "id, characterId, updatedAt",
+      messages: "id, sessionId, createdAt",
+      saveSlots: "id, sessionId, createdAt",
     });
   }
 }
@@ -247,7 +262,54 @@ export function replaceStoryMessages(sessionId: string, messages: StoryMessage[]
     .catch(() => undefined);
 }
 
+/** 存档相关辅助方法 */
+let _slotsCache: StorySaveSlot[] = [];
 
+export async function getStorySaveSlots(sessionId: string): Promise<StorySaveSlot[]> {
+  try {
+    const slots = await storyDb.saveSlots.where("sessionId").equals(sessionId).reverse().sortBy("createdAt");
+    return slots || [];
+  } catch {
+    return [];
+  }
+}
+
+export async function createStorySaveSlot(sessionId: string, slotTitle: string): Promise<StorySaveSlot | null> {
+  const currentMessages = loadStoryMessages(sessionId);
+  const newSlot: StorySaveSlot = {
+    id: generateId("story_slot"),
+    sessionId,
+    title: slotTitle || `存档 ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`,
+    createdAt: new Date().toISOString(),
+    messages: JSON.parse(JSON.stringify(currentMessages)),
+  };
+  try {
+    await storyDb.saveSlots.put(newSlot);
+    return newSlot;
+  } catch {
+    return null;
+  }
+}
+
+export async function loadStorySaveSlot(sessionId: string, slotId: string): Promise<boolean> {
+  try {
+    const slot = await storyDb.saveSlots.get(slotId);
+    if (!slot) return false;
+    const restoredMessages = slot.messages.map((m) => ({ ...m, sessionId }));
+    replaceStoryMessages(sessionId, restoredMessages);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function deleteStorySaveSlot(slotId: string): Promise<void> {
+  try {
+    await storyDb.saveSlots.delete(slotId);
+  } catch {
+    // catch error
+  }
+}
 
 function compactProjectionText(text: string, maxLen = 160): string {
   const plain = text

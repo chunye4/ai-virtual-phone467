@@ -58,7 +58,12 @@ import {
   editStoryMessage,
   type StoryMessage,
   type StorySession,
+  type StorySaveSlot,
   updateStorySession,
+  createStorySaveSlot,
+  loadStorySaveSlot,
+  deleteStorySaveSlot,
+  getStorySaveSlots,
 } from "@/lib/story-storage";
 import { SessionCustomCSS } from "@/components/ui/session-custom-css";
 import { STORY_CSS_EXAMPLE } from "@/lib/css-examples";
@@ -147,6 +152,91 @@ type StoryComposerAppendRequest = {
   id: number;
   text: string;
 };
+
+function StoryBranchSlotSection({ sessionId, onRestored }: { sessionId: string; onRestored: () => void }) {
+  const [slots, setSlots] = useState<StorySaveSlot[]>([]);
+
+  const refreshSlots = useCallback(() => {
+    if (!sessionId) return;
+    getStorySaveSlots(sessionId).then(setSlots);
+  }, [sessionId]);
+
+  useEffect(() => {
+    refreshSlots();
+  }, [sessionId, refreshSlots]);
+
+  return (
+    <div className="story-drawer-section">
+      <div className="story-drawer-eyebrow">剧情存档与分支</div>
+      <button
+        className="story-tool-btn"
+        style={{ marginBottom: 10, background: "#b89870", color: "#fff", border: "none" }}
+        onClick={async () => {
+          const defaultName = `分支节点 ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`;
+          const title = prompt("请输入此分支存档名称：", defaultName);
+          if (title === null) return;
+          await createStorySaveSlot(sessionId, title.trim() || defaultName);
+          refreshSlots();
+        }}
+      >
+        + 保存当前节点为新分支
+      </button>
+      {slots.length === 0 ? (
+        <div style={{ fontSize: "calc(12px*var(--app-text-scale,1))", opacity: 0.6, padding: "4px 0" }}>
+          暂无存档分支，可随时保存当前进度开启不同走向。
+        </div>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+          {slots.map((slot) => (
+            <div
+              key={slot.id}
+              style={{
+                padding: "8px 10px",
+                background: "var(--c-story-css-box-bg, rgba(255, 251, 246, 0.88))",
+                borderRadius: 4,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                fontSize: "calc(12px*var(--app-text-scale,1))",
+              }}
+            >
+              <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, marginRight: 8 }}>
+                <div style={{ fontWeight: 600 }}>{slot.title}</div>
+                <div style={{ fontSize: "10px", opacity: 0.6 }}>{formatStoryTime(slot.createdAt)} · {slot.messages.length} 条</div>
+              </div>
+              <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                <button
+                  className="story-tool-btn"
+                  style={{ padding: "3px 8px", fontSize: "11px", margin: 0 }}
+                  onClick={async () => {
+                    if (confirm(`确定要读取并切换到分支「${slot.title}」吗？`)) {
+                      const ok = await loadStorySaveSlot(sessionId, slot.id);
+                      if (ok) onRestored();
+                    }
+                  }}
+                >
+                  读档
+                </button>
+                <button
+                  className="story-tool-btn"
+                  style={{ padding: "3px 8px", fontSize: "11px", margin: 0, color: "#e11d48" }}
+                  onClick={async () => {
+                    if (confirm(`确定删除分支存档「${slot.title}」吗？`)) {
+                      await deleteStorySaveSlot(slot.id);
+                      refreshSlots();
+                    }
+                  }}
+                >
+                  删
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const STORY_GENERATION_STATUS = ["整理场景", "续写剧情", "打磨对白", "写入故事"];
 const STORY_INITIAL_LOAD = 10;
@@ -995,7 +1085,80 @@ export function StoryApp({ onClose }: StoryAppProps) {
           </div>
         </div>
 
+        <div className="story-drawer-section">
+          <div className="story-drawer-eyebrow">剧情存档与分支</div>
+          <button
+            className="story-tool-btn"
+            style={{ marginBottom: 10, background: "var(--c-story-accent, #b89870)", color: "#fff", border: "none" }}
+            onClick={() => {
+              const title = prompt("请输入此分支存档名称：", `分支节点 ${new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}`);
+              if (title === null) return;
+              createStorySaveSlot(activeSessionId, title.trim());
+              setStorageVersion((v) => v + 1);
+            }}
+          >
+            + 保存当前节点为新分支
+          </button>
+          {(!currentSession?.saveSlots || currentSession.saveSlots.length === 0) ? (
+            <div style={{ fontSize: "calc(12px*var(--app-text-scale,1))", opacity: 0.6, padding: "4px 0" }}>
+              暂无存档分支，可随时保存当前进度开启不同走向。
+            </div>
+          ) : (
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {currentSession.saveSlots.map((slot) => (
+                <div
+                  key={slot.id}
+                  style={{
+                    padding: "8px 10px",
+                    background: "var(--c-story-css-box-bg, rgba(255, 251, 246, 0.88))",
+                    borderRadius: 4,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    fontSize: "calc(12px*var(--app-text-scale,1))",
+                  }}
+                >
+                  <div style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, marginRight: 8 }}>
+                    <div style={{ fontWeight: 600 }}>{slot.title}</div>
+                    <div style={{ fontSize: "10px", opacity: 0.6 }}>{formatStoryTime(slot.createdAt)} · {slot.messages.length} 条</div>
+                  </div>
+                  <div style={{ display: "flex", gap: 6, flexShrink: 0 }}>
+                    <button
+                      className="story-tool-btn"
+                      style={{ padding: "3px 8px", fontSize: "11px", margin: 0 }}
+                      onClick={() => {
+                        if (confirm(`确定要读取并切换到分支「${slot.title}」吗？`)) {
+                          loadStorySaveSlot(activeSessionId, slot.id);
+                          setMessages(loadStoryMessages(activeSessionId));
+                          setStorageVersion((v) => v + 1);
+                        }
+                      }}
+                    >
+                      读档
+                    </button>
+                    <button
+                      className="story-tool-btn"
+                      style={{ padding: "3px 8px", fontSize: "11px", margin: 0, color: "#e11d48" }}
+                      onClick={() => {
+                        if (confirm(`确定删除分支存档「${slot.title}」吗？`)) {
+                          deleteStorySaveSlot(activeSessionId, slot.id);
+                          setStorageVersion((v) => v + 1);
+                        }
+                      }}
+                    >
+                      删
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
 
+        <StoryBranchSlotSection
+          sessionId={activeSessionId}
+          onRestored={() => setMessages(loadStoryMessages(activeSessionId))}
+        />
 
         <div className="story-drawer-section">
           <div className="story-drawer-eyebrow">工具</div>
